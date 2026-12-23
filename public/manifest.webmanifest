@@ -1,0 +1,29 @@
+{
+  "name": "Salad Square Management",
+  "short_name": "SS Manage",
+  "description": "Live Store Order & Kitchen Board",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1B5E3A",
+  "theme_color": "#1B5E3A",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
