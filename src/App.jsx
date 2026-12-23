@@ -74,6 +74,23 @@ export default function App() {
             return { ...prev, orders: [incoming, ...prev.orders] };
           });
         }
+        if (payload?.type === 'CUSTOMER_MESSAGE' && payload?.orderId && payload?.message) {
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((o) => {
+              if (o.id !== payload.orderId) return o;
+              const exists = (o.messages || []).some((m) => m.sentAt === payload.sentAt);
+              if (exists) return o;
+              return {
+                ...o,
+                messages: [
+                  ...(o.messages || []),
+                  { sender: 'customer', text: payload.message, sentAt: payload.sentAt },
+                ],
+              };
+            }),
+          }));
+        }
       },
       setSyncStatus
     );

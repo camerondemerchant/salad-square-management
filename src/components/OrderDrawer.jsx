@@ -268,8 +268,18 @@ export default function OrderDrawer({ order, onClose, onUpdateStatus, onSendMess
             {(order.messages || []).length > 0 && (
               <div className="space-y-1.5 pt-1">
                 {order.messages.map((m, i) => (
-                  <div key={i} className="bg-[#DCE8D6] text-[#14472C] rounded-xl px-3 py-1.5 text-[11px]">
-                    <div className="font-semibold">{m.text}</div>
+                  <div
+                    key={i}
+                    className={`rounded-xl px-3 py-1.5 text-[11px] ${
+                      m.sender === 'customer'
+                        ? 'bg-[#EFEAD9] text-[#1E2B22]'
+                        : 'bg-[#DCE8D6] text-[#14472C]'
+                    }`}
+                  >
+                    <div className="font-semibold">
+                      <span className="opacity-70">{m.sender === 'customer' ? 'Customer: ' : 'Store: '}</span>
+                      {m.text}
+                    </div>
                     <div className="text-[9px] opacity-75">
                       {new Date(m.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </div>
