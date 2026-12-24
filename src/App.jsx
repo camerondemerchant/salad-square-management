@@ -18,6 +18,7 @@ import {
   DEFAULT_CHANNEL,
   publishOrderUpdate,
   publishDemoOrder,
+  requestSync,
   subscribeAll,
 } from './utils/sync';
 import OrderDrawer from './components/OrderDrawer';
@@ -36,7 +37,7 @@ function loadState() {
     if (!raw) return { channel: DEFAULT_CHANNEL, orders: [] };
     const parsed = JSON.parse(raw);
     const ch =
-      !parsed.channel || parsed.channel.includes('live-sync-2026') || parsed.channel.includes('live-v2')
+      !parsed.channel || parsed.channel.includes('live-sync-2026') || parsed.channel.includes('live-v2') || parsed.channel.includes('/v3')
         ? DEFAULT_CHANNEL
         : parsed.channel;
     return { channel: ch, orders: parsed.orders || [] };
@@ -220,6 +221,12 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => requestSync(state.channel)}
+              className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition"
+            >
+              Sync Now
+            </button>
             <button
               onClick={createTestOrder}
               className="px-3.5 py-2 rounded-xl bg-white text-[#1B5E3A] text-xs font-extrabold flex items-center gap-1.5 hover:bg-[#DCE8D6] transition shadow-sm"

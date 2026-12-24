@@ -1,15 +1,15 @@
-// True real-time two-way WebSocket sync via MQTT over WSS (broker.emqx.io)
-// Zero API keys, zero accounts, zero HTTP 429 rate limits, retained messages
-// so every active order & message loads immediately whenever the dashboard opens.
+// Real-time two-way WebSocket sync via HiveMQ MQTT over WSS
+// Verified retain: true support, zero accounts, zero API keys, zero rate limits.
 import mqtt from 'mqtt';
 
-export const DEFAULT_CHANNEL = 'saladsquare/cdm/v3';
-const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+export const DEFAULT_CHANNEL = 'saladsquare/cdm/v4';
+const BROKER_URL = 'wss://broker.hivemq.com:8884/mqtt';
 
 let client = null;
 let currentTopicBase = DEFAULT_CHANNEL;
 let msgListeners = new Set();
 let statusListeners = new Set();
+let pendingQueue = [];
 
 function getBC(name) {
   try {
@@ -20,7 +20,9 @@ function getBC(name) {
 }
 
 function normalizeChannel(ch) {
-  if (!ch || ch.includes('live-sync-2026') || ch.includes('live-v2')) return DEFAULT_CHANNEL;
+  if (!ch || ch.includes('live-sync-2026') || ch.includes('live-v2') || ch.includes('/v3')) {
+    return DEFAULT_CHANNEL;
+  }
   return ch;
 }
 
@@ -50,6 +52,17 @@ function getClient(channel = DEFAULT_CHANNEL) {
     client.subscribe(`${currentTopicBase}/orders/#`, { qos: 1 });
     client.subscribe(`${currentTopicBase}/updates/#`, { qos: 1 });
     client.subscribe(`${currentTopicBase}/messages/#`, { qos: 1 });
+
+    // Ask any open Customer Apps to re-broadcast active orders right away
+    client.publish(`${currentTopicBase}/sync`, JSON.stringify({ type: 'SYNC_REQUEST', ts: Date.now() }), {
+      qos: 1,
+      retain: false,
+    });
+
+    while (pendingQueue.length > 0) {
+      const { topic, body, retain } = pendingQueue.shift();
+      client.publish(topic, body, { qos: 1, retain });
+    }
   });
 
   client.on('reconnect', () => statusListeners.forEach((fn) => fn('reconnecting')));
@@ -57,8 +70,10 @@ function getClient(channel = DEFAULT_CHANNEL) {
   client.on('error', () => statusListeners.forEach((fn) => fn('reconnecting')));
 
   client.on('message', (topic, message) => {
+    const raw = message.toString();
+    if (!raw) return;
     try {
-      const data = JSON.parse(message.toString());
+      const data = JSON.parse(raw);
       msgListeners.forEach((fn) => fn(data));
     } catch {
       // ignore malformed messages
@@ -68,46 +83,54 @@ function getClient(channel = DEFAULT_CHANNEL) {
   return client;
 }
 
-export function getOrdersTopic(channel = DEFAULT_CHANNEL) {
-  return `${normalizeChannel(channel)}/orders`;
+function publishSafe(channel, topic, payload, retain = true) {
+  const body = JSON.stringify(payload);
+  const c = getClient(channel);
+  if (c.connected) {
+    c.publish(topic, body, { qos: 1, retain });
+  } else {
+    pendingQueue.push({ topic, body, retain });
+  }
 }
 
-export function getUpdatesTopic(channel = DEFAULT_CHANNEL) {
-  return `${normalizeChannel(channel)}/updates`;
-}
-
-export async function publishOrderUpdate(channel, payload) {
+export function requestSync(channel = DEFAULT_CHANNEL) {
   const base = normalizeChannel(channel);
-  const bc = getBC('ss-v3-updates');
+  publishSafe(base, `${base}/sync`, { type: 'SYNC_REQUEST', ts: Date.now() }, false);
+}
+
+export function publishOrderUpdate(channel, payload) {
+  const base = normalizeChannel(channel);
+  const bc = getBC('ss-v4-updates');
   if (bc) {
     bc.postMessage(payload);
     bc.close();
   }
-  const c = getClient(base);
   if (payload.type === 'STATUS_UPDATE') {
-    // Retained latest status per order so customer Pixel always sees the exact latest step
-    c.publish(`${base}/updates/${payload.orderId}`, JSON.stringify(payload), { qos: 1, retain: true });
+    publishSafe(base, `${base}/updates/${payload.orderId}`, payload, true);
   } else {
-    c.publish(
-      `${base}/messages/${payload.orderId}/${Date.now()}`,
-      JSON.stringify(payload),
-      { qos: 1, retain: true }
-    );
+    publishSafe(base, `${base}/messages/${payload.orderId}/${Date.now()}`, payload, true);
   }
   return true;
 }
 
-export async function publishDemoOrder(channel, order) {
+export function publishDemoOrder(channel, order) {
   const base = normalizeChannel(channel);
   const payload = { type: 'NEW_ORDER', order };
-  const bc = getBC('ss-v3-orders');
+  const bc = getBC('ss-v4-orders');
   if (bc) {
     bc.postMessage(payload);
     bc.close();
   }
-  const c = getClient(base);
-  c.publish(`${base}/orders/${order.id}`, JSON.stringify(payload), { qos: 1, retain: true });
+  publishSafe(base, `${base}/orders/${order.id}`, payload, true);
   return true;
+}
+
+export function clearOrderRetained(channel, orderId) {
+  const base = normalizeChannel(channel);
+  const c = getClient(base);
+  if (c.connected) {
+    c.publish(`${base}/orders/${orderId}`, '', { qos: 1, retain: true });
+  }
 }
 
 export function subscribeAll(channel, onMessage, onStatusChange) {
@@ -129,9 +152,9 @@ export function subscribeAll(channel, onMessage, onStatusChange) {
   const c = getClient(base);
   if (c.connected && onStatusChange) onStatusChange('live');
 
-  const bcOrders = getBC('ss-v3-orders');
+  const bcOrders = getBC('ss-v4-orders');
   if (bcOrders) bcOrders.onmessage = (e) => dispatch(e.data);
-  const bcUpdates = getBC('ss-v3-updates');
+  const bcUpdates = getBC('ss-v4-updates');
   if (bcUpdates) bcUpdates.onmessage = (e) => dispatch(e.data);
 
   return () => {
