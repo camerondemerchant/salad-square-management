@@ -16,11 +16,9 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_CHANNEL,
-  getOrdersTopic,
-  getUpdatesTopic,
   publishOrderUpdate,
   publishDemoOrder,
-  subscribeTopic,
+  subscribeAll,
 } from './utils/sync';
 import OrderDrawer from './components/OrderDrawer';
 
@@ -36,7 +34,12 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { channel: DEFAULT_CHANNEL, orders: [] };
-    return { channel: DEFAULT_CHANNEL, orders: [], ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const ch =
+      !parsed.channel || parsed.channel.includes('live-sync-2026') || parsed.channel.includes('live-v2')
+        ? DEFAULT_CHANNEL
+        : parsed.channel;
+    return { channel: ch, orders: parsed.orders || [] };
   } catch {
     return { channel: DEFAULT_CHANNEL, orders: [] };
   }
@@ -58,10 +61,10 @@ export default function App() {
     }
   }, [state]);
 
-  // Live real-time listener for incoming customer orders
+  // Live real-time MQTT WebSocket listener for incoming orders, statuses, and two-way messages
   useEffect(() => {
-    const unsubOrders = subscribeTopic(
-      getOrdersTopic(state.channel),
+    return subscribeAll(
+      state.channel,
       (payload) => {
         if (payload?.type === 'NEW_ORDER' && payload?.order?.id) {
           setState((prev) => {
@@ -73,54 +76,37 @@ export default function App() {
             };
             return { ...prev, orders: [incoming, ...prev.orders] };
           });
+          return;
         }
-        if (payload?.type === 'CUSTOMER_MESSAGE' && payload?.orderId && payload?.message) {
-          setState((prev) => ({
-            ...prev,
-            orders: prev.orders.map((o) => {
-              if (o.id !== payload.orderId) return o;
+        if (!payload?.orderId) return;
+        setState((prev) => ({
+          ...prev,
+          orders: prev.orders.map((o) => {
+            if (o.id !== payload.orderId) return o;
+            if (payload.type === 'STATUS_UPDATE' && payload.status) {
+              return { ...o, status: payload.status };
+            }
+            if ((payload.type === 'STORE_MESSAGE' || payload.type === 'CUSTOMER_MESSAGE') && payload.message) {
               const exists = (o.messages || []).some((m) => m.sentAt === payload.sentAt);
               if (exists) return o;
               return {
                 ...o,
                 messages: [
                   ...(o.messages || []),
-                  { sender: 'customer', text: payload.message, sentAt: payload.sentAt },
+                  {
+                    sender: payload.type === 'CUSTOMER_MESSAGE' ? 'customer' : 'store',
+                    text: payload.message,
+                    sentAt: payload.sentAt,
+                  },
                 ],
               };
-            }),
-          }));
-        }
+            }
+            return o;
+          }),
+        }));
       },
       setSyncStatus
     );
-
-    const unsubUpdates = subscribeTopic(getUpdatesTopic(state.channel), (payload) => {
-      if (!payload?.orderId) return;
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) => {
-          if (o.id !== payload.orderId) return o;
-          if (payload.type === 'STATUS_UPDATE') {
-            return { ...o, status: payload.status };
-          }
-          if (payload.type === 'STORE_MESSAGE' && payload.message) {
-            const exists = (o.messages || []).some((m) => m.sentAt === payload.sentAt);
-            if (exists) return o;
-            return {
-              ...o,
-              messages: [...(o.messages || []), { text: payload.message, sentAt: payload.sentAt }],
-            };
-          }
-          return o;
-        }),
-      }));
-    });
-
-    return () => {
-      unsubOrders();
-      unsubUpdates();
-    };
   }, [state.channel]);
 
   const updateStatus = (orderId, newStatus) => {
