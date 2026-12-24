@@ -159,7 +159,7 @@ export default function App() {
   const createTestOrder = () => {
     const id = `SS${Math.floor(1000 + Math.random() * 9000)}`;
     const isBiz = Math.random() > 0.5;
-    const subtotal = isBiz ? 23.78 : 11.49;
+    const subtotal = isBiz ? 31.78 : 15.49;
     const discount = isBiz ? subtotal * 0.15 : 0;
     const order = {
       id,
@@ -171,10 +171,10 @@ export default function App() {
       pickupWindow: 'ASAP (8–12 min)',
       items: isBiz
         ? [
-            { name: 'Power Pesto Grain', qty: 1, price: 12.29, cal: 790, pro: 52, ingredients: 'Spinach, chicken, chickpeas, parmesan' },
-            { name: 'Keto Berry Zest', qty: 1, price: 11.49, cal: 640, pro: 45, ingredients: 'Spinach, berries, avocado, goat cheese' },
+            { name: 'Power Pesto Grain', qty: 1, price: 16.29, cal: 790, pro: 52, ingredients: 'Spinach, chicken, chickpeas, parmesan' },
+            { name: 'Keto Berry Zest', qty: 1, price: 15.49, cal: 640, pro: 45, ingredients: 'Spinach, berries, avocado, goat cheese' },
           ]
-        : [{ name: 'Keto Berry Zest', qty: 1, price: 11.49, cal: 640, pro: 45, ingredients: 'Spinach, chicken, strawberries, avocado' }],
+        : [{ name: 'Keto Berry Zest', qty: 1, price: 15.49, cal: 640, pro: 45, ingredients: 'Spinach, chicken, strawberries, avocado' }],
       subtotal,
       discount,
       deliveryFee: 0,
